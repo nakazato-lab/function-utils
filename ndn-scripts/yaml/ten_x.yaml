@@ -1,9 +1,0 @@
----
-function:
-  name: ten_x
-  runtime: python
-  source: ten_x.py
-preference:
-  cpu: medium
-  memory: medium
-  bandwidth: medium
