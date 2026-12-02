@@ -5,5 +5,5 @@ function:
   source: rename_to_kanji.py
 preference:
   cpu: medium
-  memory: medium
+  memory: high
   bandwidth: medium
