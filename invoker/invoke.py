@@ -1,8 +1,13 @@
 """Run .ndn source in the Invoker process and save binary results."""
 import asyncio
+import base64
+import contextlib
+import io
+import json
 import logging
 import os
 import tempfile
+import traceback
 from pathlib import Path
 
 from opentelemetry import trace
@@ -30,13 +35,30 @@ async def main():
         raise ValueError('NDN_SCRIPT_NAME must be an .ndn filename')
     if not source.strip() or '\x00' in source:
         raise ValueError('NDN_SCRIPT_SOURCE must be nonempty text without NUL characters')
-    with tempfile.TemporaryDirectory(prefix='ndn-invoke-') as directory:
-        script_path = Path(directory) / script_name
-        script_path.write_text(source, encoding='utf-8')
-        await run_script(script_path)
+    arguments = json.loads(os.getenv('NDN_SCRIPT_ARGS', '[]'))
+    if not isinstance(arguments, list) or any(not isinstance(value, str) for value in arguments):
+        raise ValueError('NDN_SCRIPT_ARGS must be a JSON array of strings')
+    args = {f'arg{i}': value for i, value in enumerate(arguments)}
+    stdout = io.StringIO() if os.getenv('NDN_RESULT_FORMAT') == 'json' else None
+    try:
+        with tempfile.TemporaryDirectory(prefix='ndn-invoke-') as directory:
+            script_path = Path(directory) / script_name
+            script_path.write_text(source, encoding='utf-8')
+            with contextlib.redirect_stdout(stdout) if stdout is not None else contextlib.nullcontext():
+                result = await run_script(script_path, args)
+    except Exception:
+        if stdout is not None:
+            print('NDNC_RUN_RESULT ' + json.dumps(
+                {'stdout': stdout.getvalue(), 'error': traceback.format_exc()}, ensure_ascii=False))
+        raise
+    if stdout is not None:
+        if isinstance(result, bytes):
+            result = {'encoding': 'base64', 'data': base64.b64encode(result).decode('ascii')}
+        print('NDNC_RUN_RESULT ' + json.dumps(
+            {'stdout': stdout.getvalue(), 'result': result}, ensure_ascii=False))
 
 
-async def run_script(script_path):
+async def run_script(script_path, args=None):
     with tracer.start_as_current_span('invoker.wait_for_nfd'):
         host, port = await wait_for_nfd(os.environ['NFD_CONFIG_PATH'])
     os.environ['NDN_CLIENT_TRANSPORT'] = f'tcp4://{host}:{port}'
@@ -55,7 +77,7 @@ async def run_script(script_path):
         try:
             # The Interpreter inherits the active span in this process.
             with tracer.start_as_current_span('invoker.execution', attributes={'retry.attempt': attempt}):
-                result = await execute_script(source, script_path.parent)
+                result = await execute_script(source, script_path.parent, args=args)
         except Exception as exc:
             logging.info('Function route/response not ready: %s', exc)
             await asyncio.sleep(2)
@@ -68,7 +90,7 @@ async def run_script(script_path):
                 span.set_attribute('file.path', str(output))
                 span.set_attribute('file.size', len(result))
                 logging.info('Saved result to %s', output)
-        return
+        return result
     raise RuntimeError('NDN script did not complete within 180 seconds')
 
 

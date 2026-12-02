@@ -5,9 +5,9 @@ from ndnc.interp.evaluator import Interpreter, make_ndn_app
 from ndnc.parser.parser import parse
 
 
-async def execute_script(source, base_dir):
+async def execute_script(source, base_dir, args=None):
     program = parse(source)
-    interpreter = Interpreter(base_dir=base_dir)
+    interpreter = Interpreter(base_dir=base_dir, args=args)
     # Execute without an NDN connection if no Interest or remote function call is needed.
     if not any(interpreter._has_interest(statement.expr) for statement in program):
         return await interpreter.exec_in_context(program, None)
