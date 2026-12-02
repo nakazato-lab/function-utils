@@ -11,6 +11,8 @@ def main(input_bytes, args):
 - `args`: A list of strings. Convert numeric arguments as needed.
 - Return value: `bytes`, `str`, or `None`.
 
+Functions that do not use inputs can define `main()` without parameters.
+
 Put execution logic inside `main`. Use its arguments and return value instead of `sys.stdin`, `sys.argv`, or standard output. See [compress_image.py](compress_image.py) for an image example.
 
 Existing `execute(input_bytes, args)` functions are also supported. `main` takes
