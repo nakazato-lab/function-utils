@@ -3,7 +3,7 @@ function:
   runtime: ndn
   source: print_image.ndn
   files:
-    - sample-1M.png
+    - sample.png
 
 preference:
   cpu: medium
