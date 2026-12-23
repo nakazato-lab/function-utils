@@ -153,8 +153,11 @@ class Registerer:
                     or result.get('name') != Name.to_str(Name.normalize('/' + self.function_name.strip('/')))):
                 raise RuntimeError(f'Placement result does not match function {self.function_name}: {result_ref}')
             span.set_attribute('k8s.pod.phase', result.get('phase', 'Unknown'))
+            if 'ready' in result:
+                span.set_attribute('k8s.pod.ready', bool(result['ready']))
             is_failed = bool(
                 result.get('phase') != 'Running'
+                or result.get('ready') is False
                 or result.get('logs')
                 or result.get('log_errors')
                 or result.get('startup_errors')
